@@ -5,8 +5,8 @@ using UnityEngine;
 public class GameSettings : ScriptableObject
 {
     [Header("操作設定")]
-    public float DAS_Delay = 0.15f; // Auto-Repeatまでの遅延
-    public float ARR_Speed = 0.05f; // Auto-Repeatの速度
+    public float DAS_Delay = 0.1833f; // Auto-Repeatまでの遅延（秒）。60fpsで11フレーム
+    public float ARR_Speed = 0.0333f; // Auto-Repeatで1マス動く間隔（秒）。60fpsで2フレーム
 
     [Header("落下設定")]
     public float Fall_Interval = 0.75f; // 自然落下で1マス落ちる間隔（秒）

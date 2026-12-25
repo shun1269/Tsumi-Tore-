@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d3a4d75de97775246992389b7d0704cc, type: 3}
   m_Name: DefaultSettings
   m_EditorClassIdentifier: 
-  DAS_Delay: 0.15
-  ARR_Speed: 0.05
+  DAS_Delay: 0.1833
+  ARR_Speed: 0.0333
   Fall_Interval: 0.75
   SoftDrop_Interval: 0.03
   LockDown_Time: 0.5
