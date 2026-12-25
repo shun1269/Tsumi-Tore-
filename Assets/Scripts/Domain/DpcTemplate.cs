@@ -2,64 +2,77 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// DPC（TSDを打ってから4ラインパフェを取るテンプレ）で、TSDを打つまでに組む形。
-/// Sを1つ繰り越した状態から始める2パターンを持つ。
-/// 参考: https://shiwehi.com/tetris/template/dpc.php （S-01 くるまDPC、S-05 ライムDPC）
+/// DPC（TSDを打ってから4ラインパフェを取るテンプレ）で、TSDを打つ直前までに積む形。
+/// 参考: https://shiwehi.com/tetris/template/dpc.php （S-01・O-01 くるまDPC、S-05 ライムDPC）
 /// </summary>
 public class DpcTemplate
 {
-    public static readonly DpcTemplate Kuruma = new DpcTemplate(
-        "くるまDPC",
-        "-------S--",
-        "-------SSI",
-        "SLLJJTTTSI",
-        "SSLJZZTOOI",
-        "-SLJ-ZZOOI");
+    // # が積む場所、T がTSDを打つ場所
+    public static readonly DpcTemplate Kuruma = new DpcTemplate("くるまDPC", false, new[]
+    {
+        "-------#--",
+        "-------###",
+        "#####TTT##",
+        "######T###",
+        "-###-#####",
+    });
 
-    public static readonly DpcTemplate Lime = new DpcTemplate(
-        "ライムDPC",
-        "---OO-----",
-        "I--OO-----",
-        "ITTTSSZZLL",
-        "IJTSSSSZZL",
-        "IJJJSS---L");
+    public static readonly DpcTemplate Lime = new DpcTemplate("ライムDPC", false, new[]
+    {
+        "---##-----",
+        "#--##-----",
+        "#TTT######",
+        "##T#######",
+        "######---#",
+    });
+
+    public static readonly DpcTemplate MirroredKuruma = Kuruma.Mirror();
+    public static readonly DpcTemplate MirroredLime = Lime.Mirror();
+
+    private readonly HashSet<Vector2Int> _stackCells = new HashSet<Vector2Int>();
 
     public string Name { get; }
-    public IReadOnlyDictionary<Vector2Int, MinoType> Cells { get; }
+    public bool IsMirrored { get; }
+    public IReadOnlyCollection<Vector2Int> StackCells => _stackCells;
 
-    // rows は上の段から順に書く
-    private DpcTemplate(string name, params string[] rows)
+    private DpcTemplate(string name, bool isMirrored, string[] rows)
     {
         Name = name;
+        IsMirrored = isMirrored;
 
-        var cells = new Dictionary<Vector2Int, MinoType>();
+        // rows は上の段から順に並んでいる
         for (int row = 0; row < rows.Length; row++)
         {
             for (int x = 0; x < rows[row].Length; x++)
             {
-                MinoType type = ToMinoType(rows[row][x]);
-                if (type != MinoType.None)
+                if (rows[row][x] == '#')
                 {
-                    cells.Add(new Vector2Int(x, rows.Length - 1 - row), type);
+                    _stackCells.Add(new Vector2Int(x, rows.Length - 1 - row));
                 }
             }
         }
-
-        Cells = cells;
     }
 
-    private static MinoType ToMinoType(char c)
+    private DpcTemplate(string name, bool isMirrored, IEnumerable<Vector2Int> stackCells)
     {
-        switch (c)
+        Name = name;
+        IsMirrored = isMirrored;
+        _stackCells.UnionWith(stackCells);
+    }
+
+    public bool IsStackCell(Vector2Int position)
+    {
+        return _stackCells.Contains(position);
+    }
+
+    private DpcTemplate Mirror()
+    {
+        var cells = new List<Vector2Int>();
+        foreach (Vector2Int cell in _stackCells)
         {
-            case 'I': return MinoType.I;
-            case 'O': return MinoType.O;
-            case 'T': return MinoType.T;
-            case 'S': return MinoType.S;
-            case 'Z': return MinoType.Z;
-            case 'J': return MinoType.J;
-            case 'L': return MinoType.L;
-            default: return MinoType.None;
+            cells.Add(new Vector2Int(Field.WIDTH - 1 - cell.x, cell.y));
         }
+
+        return new DpcTemplate(Name, !IsMirrored, cells);
     }
 }

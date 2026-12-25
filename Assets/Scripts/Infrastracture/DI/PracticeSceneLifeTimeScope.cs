@@ -19,6 +19,7 @@ public class PracticeSceneLifeTimeScope : LifetimeScope
     {
         ResolveDefaultReferences();
 
+        builder.RegisterInstance(GameContext.Shared);
         builder.RegisterInstance(_gameSettings);
         builder.RegisterInstance(_srsKickData);
         builder.RegisterInstance(_tetriminoDatas);

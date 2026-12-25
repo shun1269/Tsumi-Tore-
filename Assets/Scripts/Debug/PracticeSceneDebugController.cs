@@ -1,11 +1,17 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using VContainer;
 
 public class PracticeSceneDebugController : MonoBehaviour
 {
     private const string ControlsText =
-        "← → : 移動\n↓ : ソフトドロップ\nSpace : ハードドロップ\nX / ↑ : 右回転\nZ : 左回転\nC / 左Shift : ホールド\n\n1 : くるまDPC（O→Sの順）\n2 : ライムDPC（S→Oの順）\n3 : ランダム（組み分け練習）\n0 : 自由プレイ\nR : 新しいツモで開始\nT : 同じツモでやり直し\nG : お手本の表示切替";
+        "← → : 移動\n↓ : ソフトドロップ\nSpace : ハードドロップ\nX / ↑ : 右回転\nZ : 左回転\nC / 左Shift : ホールド\n\n1 : くるまDPC\n2 : ライムDPC\n3 : ランダム（組み分け練習）\n0 : 自由プレイ\nR : 新しいツモで開始\nT : 同じツモでやり直し\nG : お手本の表示切替\nEsc : タイトルへ";
+
+    private const float GuideLineWidth = 0.1f; // 1マスに対する太さ
+    private static readonly Color GuideLineColor = Color.white;
+    private static readonly Color GuideFillColor = new Color(1f, 1f, 1f, 0.12f);
+    private static readonly Vector2Int[] Sides = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
 
     [SerializeField] private GameObject _minoPrefab;
     [SerializeField] private Vector2Int _spawnPosition = new Vector2Int(4, 18);
@@ -13,7 +19,6 @@ public class PracticeSceneDebugController : MonoBehaviour
     [SerializeField] private float _cellSize = 0.5f;
     [SerializeField] private int _visibleRows = Field.HEIGHT;
     [SerializeField] private int _nextCount = 5;
-    [SerializeField] private GameMode _initialMode = GameMode.Kuruma;
 
     // ブロックは使い回し、足りないときだけ生成する
     private readonly List<SpriteRenderer> _blocks = new List<SpriteRenderer>();
@@ -21,19 +26,21 @@ public class PracticeSceneDebugController : MonoBehaviour
     private Field _field;
     private PlaySession _session;
     private PracticeSession _practice;
+    private GameContext _context;
     private bool _showsGuide;
 
     [Inject]
-    public void Construct(Field field, PlaySession session, PracticeSession practice)
+    public void Construct(Field field, PlaySession session, PracticeSession practice, GameContext context)
     {
         _practice = practice;
+        _context = context;
         _field = field;
         _session = session;
     }
 
     private void Start()
     {
-        StartMode(_initialMode);
+        StartMode(_context.SelectedMode);
     }
 
     private void StartMode(GameMode mode)
@@ -46,6 +53,12 @@ public class PracticeSceneDebugController : MonoBehaviour
 
     private void Update()
     {
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            SceneManager.LoadScene("Title");
+            return;
+        }
+
         if (HandleMenuKeys())
         {
             RefreshVisuals();
@@ -80,8 +93,8 @@ public class PracticeSceneDebugController : MonoBehaviour
             return;
         }
 
-        GUI.Label(new Rect(10, 10, 300, 280), ControlsText);
-        GUI.Label(new Rect(10, 300, 300, 80), GetStatusText());
+        GUI.Label(new Rect(10, 10, 300, 290), ControlsText);
+        GUI.Label(new Rect(10, 310, 300, 80), GetStatusText());
     }
 
     private string GetStatusText()
@@ -89,17 +102,23 @@ public class PracticeSceneDebugController : MonoBehaviour
         switch (_practice.State)
         {
             case GameState.PracticePhase1_BuildTSD:
-                string target = _showsGuide ? $"（{_practice.Template.Name}）" : "";
-                return $"① TSDを組む{target}\n残り {PracticeSession.TsdMinoLimit - _session.PlacedCount} ミノ";
+                string target = _showsGuide ? $"（{GetTemplateName()}）" : "";
+                return $"① TSDを組む{target}\n{_practice.CarriedMino} 繰り越し\n残り {PracticeSession.TsdMinoLimit - _session.PlacedCount} ミノ";
             case GameState.PracticePhase2_BuildPC:
                 return $"② パーフェクトクリアを狙う\n残り {PracticeSession.PerfectClearMinoLimit - _session.PlacedCount} ミノ";
             case GameState.Result_Success:
                 return $"成功！\n{_practice.ResultMessage}\nR : 次へ";
             case GameState.Result_Failed:
-                return $"失敗（{_practice.Template.Name}）\n{_practice.ResultMessage}\nT : 同じツモでやり直し";
+                return $"失敗（{GetTemplateName()}）\n{_practice.ResultMessage}\nT : 同じツモでやり直し";
             default:
                 return _session.IsGameOver ? "GAME OVER（Rでリセット）" : "自由プレイ";
         }
+    }
+
+    private string GetTemplateName()
+    {
+        DpcTemplate template = _practice.Template;
+        return template.IsMirrored ? $"{template.Name}・左右反転" : template.Name;
     }
 
     private static PlayInput ReadInput()
@@ -177,7 +196,7 @@ public class PracticeSceneDebugController : MonoBehaviour
         }
     }
 
-    // TSDを組むお手本を、小さい点で盤面の後ろに描く
+    // TSDの直前までに積む形を、色分けせずに薄い影と外枠で描く
     private void DrawGuide()
     {
         if (!_showsGuide || _practice.State != GameState.PracticePhase1_BuildTSD)
@@ -185,9 +204,26 @@ public class PracticeSceneDebugController : MonoBehaviour
             return;
         }
 
-        foreach (KeyValuePair<Vector2Int, MinoType> cell in _practice.Template.Cells)
+        DpcTemplate template = _practice.Template;
+        foreach (Vector2Int cell in template.StackCells)
         {
-            DrawBlock(cell.Key, GetColor(cell.Value), -1, 0.35f);
+            DrawRect(cell, Vector2.one, GuideFillColor, -1);
+
+            // 積む形の外側に面した辺だけに線を引く
+            foreach (Vector2Int side in Sides)
+            {
+                if (template.IsStackCell(cell + side))
+                {
+                    continue;
+                }
+
+                // 角で線が途切れないよう、線の太さの分だけ長くする
+                float length = 1f + GuideLineWidth;
+                Vector2 size = side.x != 0
+                    ? new Vector2(GuideLineWidth, length)
+                    : new Vector2(length, GuideLineWidth);
+                DrawRect(cell + (Vector2)side * 0.5f, size, GuideLineColor, 2);
+            }
         }
     }
 
@@ -226,19 +262,23 @@ public class PracticeSceneDebugController : MonoBehaviour
         }
     }
 
-    // scale の既定値は、マスの境目が見えるよう1より少し小さくしている
-    private void DrawBlock(Vector2Int gridPosition, Color color, int sortingOrder, float scale = 0.94f)
+    private void DrawBlock(Vector2Int gridPosition, Color color, int sortingOrder)
+    {
+        DrawRect(gridPosition, Vector2.one * 0.94f, color, sortingOrder); // マスの境目が見えるよう少し小さくする
+    }
+
+    // center と size はマス単位
+    private void DrawRect(Vector2 center, Vector2 size, Color color, int sortingOrder)
     {
         if (_usedBlockCount == _blocks.Count)
         {
-            GameObject instance = Instantiate(_minoPrefab, transform);
-            _blocks.Add(instance.GetComponent<SpriteRenderer>());
+            _blocks.Add(Instantiate(_minoPrefab, transform).GetComponent<SpriteRenderer>());
         }
 
         SpriteRenderer block = _blocks[_usedBlockCount++];
         block.gameObject.SetActive(true);
-        block.transform.position = _boardOrigin + new Vector3(gridPosition.x * _cellSize, gridPosition.y * _cellSize, 0f);
-        block.transform.localScale = Vector3.one * (_cellSize * scale);
+        block.transform.position = _boardOrigin + new Vector3(center.x * _cellSize, center.y * _cellSize, 0f);
+        block.transform.localScale = new Vector3(size.x * _cellSize, size.y * _cellSize, 1f);
         block.color = color;
         block.sortingOrder = sortingOrder;
     }

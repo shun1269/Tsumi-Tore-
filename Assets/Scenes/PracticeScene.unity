@@ -212,7 +212,6 @@ MonoBehaviour:
   _cellSize: 0.5
   _visibleRows: 20
   _nextCount: 5
-  _initialMode: 1
 --- !u!4 &1400000202
 Transform:
   m_ObjectHideFlags: 0

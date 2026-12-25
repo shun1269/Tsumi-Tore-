@@ -3,17 +3,20 @@ using UnityEngine;
 using VContainer;
 
 /// <summary>
-/// DPC練習の進行。Sを1つホールドした状態から始め、
+/// DPC練習の進行。繰り越しのミノを1つホールドした状態から始め、
 /// 8ミノ以内にTSD、続けて合計15ミノ以内にパーフェクトクリアを取れたら成功とする。
 /// </summary>
 public class PracticeSession
 {
-    // 繰り越しのS + 1巡 = 8ミノでTSD。さらにもう1巡を使ってパフェを取る
+    // 繰り越しの1ミノ + 1巡 = 8ミノでTSD。さらにもう1巡を使ってパフェを取る
     public const int TsdMinoLimit = 8;
     public const int PerfectClearMinoLimit = 15;
 
     private const int BagCount = 3; // パフェまでの2巡 + NEXTに見える分
-    private const MinoType CarriedMino = MinoType.S;
+
+    // ライムのO繰り越しは参考ページに形がないため、S・Zだけにする
+    private static readonly MinoType[] LimeCarries = { MinoType.S, MinoType.Z };
+    private static readonly MinoType[] AllCarries = { MinoType.S, MinoType.Z, MinoType.O };
 
     private readonly PlaySession _playSession;
     private readonly MinoGenerator _minoGenerator;
@@ -24,6 +27,9 @@ public class PracticeSession
     public GameMode Mode { get; private set; }
     public GameState State { get; private set; }
     public string ResultMessage { get; private set; }
+
+    /// <summary>繰り越しのミノ。自由プレイでは None</summary>
+    public MinoType CarriedMino { get; private set; }
 
     /// <summary>今のツモ順で組むべき形。自由プレイでは null</summary>
     public DpcTemplate Template { get; private set; }
@@ -40,10 +46,27 @@ public class PracticeSession
     {
         Mode = mode;
         _spawnPosition = spawnPosition;
-        _sequence = CreateSequence(mode);
-        Template = mode == GameMode.Free ? null
-            : ComesFirst(_sequence, MinoType.O, MinoType.S) ? DpcTemplate.Kuruma
-            : DpcTemplate.Lime;
+        _sequence = _minoGenerator.CreateBag();
+        CarriedMino = MinoType.None;
+        Template = null;
+
+        if (mode != GameMode.Free)
+        {
+            MinoType[] carries = mode == GameMode.Lime ? LimeCarries : AllCarries;
+            CarriedMino = carries[Random.Range(0, carries.Length)];
+
+            // 選んだDPCを必ず組めるツモ順になるまで引き直す
+            while ((Template = FindTemplate(mode, CarriedMino, _sequence)) == null)
+            {
+                _sequence = _minoGenerator.CreateBag();
+            }
+        }
+
+        for (int i = 1; i < BagCount; i++)
+        {
+            _sequence.AddRange(_minoGenerator.CreateBag());
+        }
+
         Retry();
     }
 
@@ -52,7 +75,7 @@ public class PracticeSession
     {
         ResultMessage = "";
         State = Mode == GameMode.Free ? GameState.FreePlay : GameState.PracticePhase1_BuildTSD;
-        _playSession.Start(_spawnPosition, _sequence, Mode == GameMode.Free ? MinoType.None : CarriedMino);
+        _playSession.Start(_spawnPosition, _sequence, CarriedMino);
     }
 
     /// <summary>1フレーム進める。盤面の見た目が変わったら true を返す。</summary>
@@ -118,31 +141,30 @@ public class PracticeSession
         ResultMessage = message;
     }
 
-    private List<MinoType> CreateSequence(GameMode mode)
+    /// <summary>
+    /// 繰り越しと1巡目の並びから、必ず組める形を探す。なければ null を返す。
+    /// S繰り越しは O→S の順ならくるま、S→O の順ならライム。Z繰り越しはその左右反転。
+    /// O繰り越しは O→S ならくるま、O→Z ならその左右反転。
+    /// </summary>
+    private static DpcTemplate FindTemplate(GameMode mode, MinoType carriedMino, List<MinoType> bag)
     {
-        List<MinoType> sequence = _minoGenerator.CreateBag();
+        // O繰り越しはどちら向きもありえるので、SとZのうち後に来る方に合わせる
+        bool isMirrored = carriedMino == MinoType.Z
+            || (carriedMino == MinoType.O && ComesFirst(bag, MinoType.S, MinoType.Z));
+        bool isKuruma = ComesFirst(bag, MinoType.O, isMirrored ? MinoType.Z : MinoType.S);
 
-        // くるまはOがSより先、ライムはSがOより先のときに必ず組める
-        bool needsSwap = (mode == GameMode.Kuruma && !ComesFirst(sequence, MinoType.O, MinoType.S))
-            || (mode == GameMode.Lime && !ComesFirst(sequence, MinoType.S, MinoType.O));
-        if (needsSwap)
+        if (isKuruma)
         {
-            int o = sequence.IndexOf(MinoType.O);
-            int s = sequence.IndexOf(MinoType.S);
-            sequence[o] = MinoType.S;
-            sequence[s] = MinoType.O;
+            return mode == GameMode.Lime ? null
+                : isMirrored ? DpcTemplate.MirroredKuruma : DpcTemplate.Kuruma;
         }
 
-        for (int i = 1; i < BagCount; i++)
-        {
-            sequence.AddRange(_minoGenerator.CreateBag());
-        }
-
-        return sequence;
+        return mode == GameMode.Kuruma || carriedMino == MinoType.O ? null
+            : isMirrored ? DpcTemplate.MirroredLime : DpcTemplate.Lime;
     }
 
-    private static bool ComesFirst(List<MinoType> sequence, MinoType first, MinoType second)
+    private static bool ComesFirst(List<MinoType> bag, MinoType first, MinoType second)
     {
-        return sequence.IndexOf(first) < sequence.IndexOf(second);
+        return bag.IndexOf(first) < bag.IndexOf(second);
     }
 }
