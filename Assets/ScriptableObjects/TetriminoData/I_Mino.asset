@@ -19,17 +19,17 @@ MonoBehaviour:
   - {x: 1, y: 0}
   - {x: 2, y: 0}
   East_Offsets:
+  - {x: 1, y: 1}
+  - {x: 1, y: 0}
+  - {x: 1, y: -1}
+  - {x: 1, y: -2}
+  South_Offsets:
+  - {x: -1, y: -1}
+  - {x: 0, y: -1}
+  - {x: 1, y: -1}
+  - {x: 2, y: -1}
+  West_Offsets:
   - {x: 0, y: 1}
   - {x: 0, y: 0}
   - {x: 0, y: -1}
   - {x: 0, y: -2}
-  South_Offsets:
-  - {x: -2, y: 0}
-  - {x: -1, y: 0}
-  - {x: 0, y: 0}
-  - {x: 1, y: 0}
-  West_Offsets:
-  - {x: 0, y: 2}
-  - {x: 0, y: 1}
-  - {x: 0, y: 0}
-  - {x: 0, y: -1}
