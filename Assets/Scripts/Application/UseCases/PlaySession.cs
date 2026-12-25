@@ -21,11 +21,14 @@ public class PlaySession
     private int _lockMoveCount; // 接地後に移動・回転した回数
     private int _lowestY; // 今のミノが到達した一番低い位置
     private bool _hasLanded;
+    private bool _lastMoveWasRotation; // Tスピン判定用。最後に成功した操作が回転か
 
     public Tetrimino CurrentMino { get; private set; }
     public Tetrimino HeldMino { get; private set; }
     public bool CanHold { get; private set; }
     public bool IsGameOver { get; private set; }
+    public int PlacedCount { get; private set; }
+    public LockResult LastLock { get; private set; }
 
     [Inject]
     public PlaySession(
@@ -42,13 +45,18 @@ public class PlaySession
         _settings = settings;
     }
 
-    public void Start(Vector2Int spawnPosition)
+    /// <summary>
+    /// 盤面を空にして始める。heldType を指定すると、そのミノをホールドした状態で始まる。
+    /// </summary>
+    public void Start(Vector2Int spawnPosition, IEnumerable<MinoType> sequence, MinoType heldType = MinoType.None)
     {
         _spawnPosition = spawnPosition;
         _field.Reset();
-        _minoGenerator.Reset();
+        _minoGenerator.Reset(sequence);
         _autoRepeat.Reset();
-        HeldMino = null;
+        HeldMino = heldType == MinoType.None ? null : _minoGenerator.Create(heldType);
+        PlacedCount = 0;
+        LastLock = default;
         CanHold = true;
         IsGameOver = false;
         Spawn(_minoGenerator.GetNextMino());
@@ -97,12 +105,12 @@ public class PlaySession
 
         if (input.RotateClockwisePressed)
         {
-            changed |= ExtendLockDownIf(_rotateUseCase.TryRotate(CurrentMino, true));
+            changed |= TryRotate(true);
         }
 
         if (input.RotateCounterClockwisePressed)
         {
-            changed |= ExtendLockDownIf(_rotateUseCase.TryRotate(CurrentMino, false));
+            changed |= TryRotate(false);
         }
 
         int steps = _autoRepeat.Update(input, deltaTime, _settings.DAS_Delay, _settings.ARR_Speed);
@@ -114,12 +122,19 @@ public class PlaySession
                 break;
             }
 
+            _lastMoveWasRotation = false;
             changed = true;
         }
 
         if (input.HardDropPressed)
         {
-            CurrentMino.Position = GetLandingPosition();
+            Vector2Int landingPosition = GetLandingPosition();
+            if (landingPosition.y != CurrentMino.Position.y)
+            {
+                CurrentMino.Position = landingPosition;
+                _lastMoveWasRotation = false;
+            }
+
             LockCurrentMino();
             return true;
         }
@@ -149,6 +164,7 @@ public class PlaySession
 
             _fallTimer -= interval;
             moved = true;
+            _lastMoveWasRotation = false;
 
             // これまでより低い位置に落ちたら、固定までの猶予を元に戻す
             if (CurrentMino.Position.y < _lowestY)
@@ -183,6 +199,17 @@ public class PlaySession
         return true;
     }
 
+    private bool TryRotate(bool isClockwise)
+    {
+        if (!ExtendLockDownIf(_rotateUseCase.TryRotate(CurrentMino, isClockwise)))
+        {
+            return false;
+        }
+
+        _lastMoveWasRotation = true;
+        return true;
+    }
+
     // 移動・回転に成功したら、回数制限の範囲で固定までの猶予を延ばす
     private bool ExtendLockDownIf(bool succeeded)
     {
@@ -206,10 +233,42 @@ public class PlaySession
 
     private void LockCurrentMino()
     {
+        bool isTSpin = IsTSpin();
         _field.PlaceMino(CurrentMino);
-        _field.ClearFullLines();
+        int linesCleared = _field.ClearFullLines();
+        PlacedCount++;
+        LastLock = new LockResult
+        {
+            Type = CurrentMino.Type,
+            LinesCleared = linesCleared,
+            IsTSpin = isTSpin,
+            IsPerfectClear = linesCleared > 0 && _field.IsEmpty(),
+        };
         CanHold = true;
         Spawn(_minoGenerator.GetNextMino());
+    }
+
+    // 最後の操作が回転で、Tの中心の斜め4マスのうち3マス以上が埋まっていればTスピン
+    private bool IsTSpin()
+    {
+        if (CurrentMino.Type != MinoType.T || !_lastMoveWasRotation)
+        {
+            return false;
+        }
+
+        int occupiedCorners = 0;
+        for (int x = -1; x <= 1; x += 2)
+        {
+            for (int y = -1; y <= 1; y += 2)
+            {
+                if (_field.IsCellOccupied(CurrentMino.Position + new Vector2Int(x, y)))
+                {
+                    occupiedCorners++;
+                }
+            }
+        }
+
+        return occupiedCorners >= 3;
     }
 
     private void Spawn(Tetrimino mino)
@@ -217,6 +276,7 @@ public class PlaySession
         mino.Position = _spawnPosition;
         mino.Rotation = RotationState.North;
         _fallTimer = 0f;
+        _lastMoveWasRotation = false;
         ResetLockDown(mino.Position.y);
 
         IsGameOver = !_field.CanPlace(mino, mino.Position, mino.Rotation);

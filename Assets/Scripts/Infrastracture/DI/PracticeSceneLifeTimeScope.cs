@@ -27,6 +27,7 @@ public class PracticeSceneLifeTimeScope : LifetimeScope
         builder.Register<RotateUseCase>(Lifetime.Scoped);
         builder.Register<MinoGenerator>(Lifetime.Scoped);
         builder.Register<PlaySession>(Lifetime.Scoped);
+        builder.Register<PracticeSession>(Lifetime.Scoped);
         builder.RegisterComponentInHierarchy<PracticeSceneDebugController>();
     }
 

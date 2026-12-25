@@ -44,6 +44,20 @@ public class Field
         return _grid[pos.x, pos.y] != MinoType.None; // None以外は占有されている
     }
 
+    // ブロックが1つも残っていないか
+    public bool IsEmpty()
+    {
+        foreach (MinoType cell in _grid)
+        {
+            if (cell != MinoType.None)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // 指定したマスの種類を取得する（盤面内の座標のみ）
     public MinoType GetCell(int x, int y)
     {

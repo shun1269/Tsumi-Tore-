@@ -5,7 +5,7 @@ using VContainer;
 public class PracticeSceneDebugController : MonoBehaviour
 {
     private const string ControlsText =
-        "← → : 移動\n↓ : ソフトドロップ\nSpace : ハードドロップ\nX / ↑ : 右回転\nZ : 左回転\nC / 左Shift : ホールド\nR : リセット";
+        "← → : 移動\n↓ : ソフトドロップ\nSpace : ハードドロップ\nX / ↑ : 右回転\nZ : 左回転\nC / 左Shift : ホールド\n\n1 : くるまDPC（O→Sの順）\n2 : ライムDPC（S→Oの順）\n3 : ランダム（組み分け練習）\n0 : 自由プレイ\nR : 新しいツモで開始\nT : 同じツモでやり直し\nG : お手本の表示切替";
 
     [SerializeField] private GameObject _minoPrefab;
     [SerializeField] private Vector2Int _spawnPosition = new Vector2Int(4, 18);
@@ -13,47 +13,92 @@ public class PracticeSceneDebugController : MonoBehaviour
     [SerializeField] private float _cellSize = 0.5f;
     [SerializeField] private int _visibleRows = Field.HEIGHT;
     [SerializeField] private int _nextCount = 5;
+    [SerializeField] private GameMode _initialMode = GameMode.Kuruma;
 
     // ブロックは使い回し、足りないときだけ生成する
     private readonly List<SpriteRenderer> _blocks = new List<SpriteRenderer>();
     private int _usedBlockCount;
     private Field _field;
     private PlaySession _session;
+    private PracticeSession _practice;
+    private bool _showsGuide;
 
     [Inject]
-    public void Construct(Field field, PlaySession session)
+    public void Construct(Field field, PlaySession session, PracticeSession practice)
     {
+        _practice = practice;
         _field = field;
         _session = session;
     }
 
     private void Start()
     {
-        _session.Start(_spawnPosition);
+        StartMode(_initialMode);
+    }
+
+    private void StartMode(GameMode mode)
+    {
+        // ランダムは組み分けを自分で判断する練習なので、最初はお手本を隠す
+        _showsGuide = mode != GameMode.Random;
+        _practice.Start(mode, _spawnPosition);
         RefreshVisuals();
     }
 
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.R))
+        if (HandleMenuKeys())
         {
-            _session.Start(_spawnPosition);
             RefreshVisuals();
             return;
         }
 
-        if (_session.Tick(ReadInput(), Time.deltaTime))
+        if (_practice.Tick(ReadInput(), Time.deltaTime))
         {
             RefreshVisuals();
         }
     }
 
+    // モード切替・やり直し・お手本表示のキーを処理する。何か押されたら true を返す。
+    private bool HandleMenuKeys()
+    {
+        if (Input.GetKeyDown(KeyCode.Alpha1)) StartMode(GameMode.Kuruma);
+        else if (Input.GetKeyDown(KeyCode.Alpha2)) StartMode(GameMode.Lime);
+        else if (Input.GetKeyDown(KeyCode.Alpha3)) StartMode(GameMode.Random);
+        else if (Input.GetKeyDown(KeyCode.Alpha0)) StartMode(GameMode.Free);
+        else if (Input.GetKeyDown(KeyCode.R)) _practice.Start(_practice.Mode, _spawnPosition);
+        else if (Input.GetKeyDown(KeyCode.T)) _practice.Retry();
+        else if (Input.GetKeyDown(KeyCode.G)) _showsGuide = !_showsGuide;
+        else return false;
+
+        return true;
+    }
+
     private void OnGUI()
     {
-        GUI.Label(new Rect(10, 10, 300, 200), ControlsText);
-        if (_session != null && _session.IsGameOver)
+        if (_practice == null)
         {
-            GUI.Label(new Rect(10, 210, 300, 30), "GAME OVER（Rでリセット）");
+            return;
+        }
+
+        GUI.Label(new Rect(10, 10, 300, 280), ControlsText);
+        GUI.Label(new Rect(10, 300, 300, 80), GetStatusText());
+    }
+
+    private string GetStatusText()
+    {
+        switch (_practice.State)
+        {
+            case GameState.PracticePhase1_BuildTSD:
+                string target = _showsGuide ? $"（{_practice.Template.Name}）" : "";
+                return $"① TSDを組む{target}\n残り {PracticeSession.TsdMinoLimit - _session.PlacedCount} ミノ";
+            case GameState.PracticePhase2_BuildPC:
+                return $"② パーフェクトクリアを狙う\n残り {PracticeSession.PerfectClearMinoLimit - _session.PlacedCount} ミノ";
+            case GameState.Result_Success:
+                return $"成功！\n{_practice.ResultMessage}\nR : 次へ";
+            case GameState.Result_Failed:
+                return $"失敗（{_practice.Template.Name}）\n{_practice.ResultMessage}\nT : 同じツモでやり直し";
+            default:
+                return _session.IsGameOver ? "GAME OVER（Rでリセット）" : "自由プレイ";
         }
     }
 
@@ -84,6 +129,7 @@ public class PracticeSceneDebugController : MonoBehaviour
         _usedBlockCount = 0;
 
         DrawWalls();
+        DrawGuide();
         DrawField();
 
         Tetrimino current = _session.CurrentMino;
@@ -131,6 +177,20 @@ public class PracticeSceneDebugController : MonoBehaviour
         }
     }
 
+    // TSDを組むお手本を、小さい点で盤面の後ろに描く
+    private void DrawGuide()
+    {
+        if (!_showsGuide || _practice.State != GameState.PracticePhase1_BuildTSD)
+        {
+            return;
+        }
+
+        foreach (KeyValuePair<Vector2Int, MinoType> cell in _practice.Template.Cells)
+        {
+            DrawBlock(cell.Key, GetColor(cell.Value), -1, 0.35f);
+        }
+    }
+
     private void DrawField()
     {
         for (int y = 0; y < _visibleRows; y++)
@@ -166,18 +226,19 @@ public class PracticeSceneDebugController : MonoBehaviour
         }
     }
 
-    private void DrawBlock(Vector2Int gridPosition, Color color, int sortingOrder)
+    // scale の既定値は、マスの境目が見えるよう1より少し小さくしている
+    private void DrawBlock(Vector2Int gridPosition, Color color, int sortingOrder, float scale = 0.94f)
     {
         if (_usedBlockCount == _blocks.Count)
         {
             GameObject instance = Instantiate(_minoPrefab, transform);
-            instance.transform.localScale = Vector3.one * (_cellSize * 0.94f); // マスの境目が見えるよう少し小さくする
             _blocks.Add(instance.GetComponent<SpriteRenderer>());
         }
 
         SpriteRenderer block = _blocks[_usedBlockCount++];
         block.gameObject.SetActive(true);
         block.transform.position = _boardOrigin + new Vector3(gridPosition.x * _cellSize, gridPosition.y * _cellSize, 0f);
+        block.transform.localScale = Vector3.one * (_cellSize * scale);
         block.color = color;
         block.sortingOrder = sortingOrder;
     }
