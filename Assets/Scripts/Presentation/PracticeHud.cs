@@ -27,7 +27,8 @@ public class PracticeHud : MonoBehaviour
     [SerializeField] private TMP_Text _remainingText;
 
     [Header("連続モード")]
-    [SerializeField] private Toggle _continuousToggle;
+    [SerializeField] private Toggle _continuousToggle; // 成功したときだけ、結果のカードに出す
+    [SerializeField] private TMP_Text _continuousOnText; // ON の間だけ、練習中も出す
 
     [Header("技の表示")]
     [SerializeField] private TMP_Text _calloutText;
@@ -43,6 +44,9 @@ public class PracticeHud : MonoBehaviour
     [SerializeField] private Button _continueButton; // 成功したときだけ出す
     [SerializeField] private Button _titleButton;
 
+    private const float ResultCardHeight = 380f;
+    private const float SuccessCardHeight = 440f; // 連続モードのスイッチの分だけ高い
+
     private GameState _shownState = GameState.Title;
     private int _minoLimit;
     private int _shownRemaining = -1;
@@ -55,7 +59,7 @@ public class PracticeHud : MonoBehaviour
     public event Action<bool> ContinuousChanged;
 
     /// <summary>必要な部品がそろっているか。セットアップが古いと false になる</summary>
-    public bool IsSetUp => _continuousToggle != null && _continueButton != null;
+    public bool IsSetUp => _continuousOnText != null;
 
     public bool IsContinuous
     {
@@ -74,7 +78,12 @@ public class PracticeHud : MonoBehaviour
         _retryButton.onClick.AddListener(() => Request(RetryRequested));
         _continueButton.onClick.AddListener(() => Request(ContinueRequested));
         _titleButton.onClick.AddListener(() => Request(TitleRequested));
-        _continuousToggle.onValueChanged.AddListener(isOn => Request(() => ContinuousChanged?.Invoke(isOn)));
+        _continuousToggle.onValueChanged.AddListener(isOn =>
+        {
+            _continuousOnText.gameObject.SetActive(isOn);
+            Request(() => ContinuousChanged?.Invoke(isOn));
+        });
+        _continuousOnText.gameObject.SetActive(_continuousToggle.isOn);
 
         _calloutGroup.alpha = 0f;
         _resultGroup.alpha = 0f;
@@ -209,6 +218,8 @@ public class PracticeHud : MonoBehaviour
 
         _continueButton.gameObject.SetActive(isSuccess);
         _retryButton.gameObject.SetActive(!isSuccess);
+        _continuousToggle.gameObject.SetActive(isSuccess);
+        _resultCard.sizeDelta = new Vector2(_resultCard.sizeDelta.x, isSuccess ? SuccessCardHeight : ResultCardHeight);
 
         _resultTitleText.text = isSuccess ? "成功" : isFreeOver ? "ゲームオーバー" : "失敗";
         _resultTitleText.color = isSuccess ? SuccessColor : FailureColor;

@@ -24,7 +24,7 @@ public static class UISetup
     private const string PracticeScenePath = "Assets/Scenes/PracticeScene.unity";
 
     // 練習シーンにこの項目がなければ、UI が未作成か古いと判断する。UI に部品を足したら、その項目名に変える
-    private const string LayoutMarker = "_continuousToggle:";
+    private const string LayoutMarker = "_continuousOnText:";
     private const string PromptedKey = "UISetup.Prompted" + LayoutMarker;
 
     private static readonly Color BackgroundColor = new Color32(0x0F, 0x12, 0x18, 0xFF);
@@ -256,7 +256,10 @@ public static class UISetup
             Center, new Vector2(442, 492), new Vector2(240, 40), TextAlignmentOptions.Center).characterSpacing = 6f;
 
         BuildProgress(canvas, hud);
-        BuildContinuousToggle(canvas, hud);
+        TMP_Text continuousOn = CreateText(canvas, "ContinuousOn", "連続モード ON（L で解除）", _mediumFont, 24, AccentColor,
+            TopLeft, new Vector2(40, -800), new Vector2(330, 40), TextAlignmentOptions.Left);
+        SetReference(hud, "_continuousOnText", continuousOn);
+
         BuildControls(canvas);
         BuildCallout(canvas, hud);
         BuildResult(canvas, hud);
@@ -309,20 +312,20 @@ public static class UISetup
         return dot;
     }
 
-    private static void BuildContinuousToggle(RectTransform canvas, PracticeHud hud)
+    private static void BuildContinuousToggle(RectTransform parent, PracticeHud hud)
     {
         const float height = 40f;
         const float knobSize = 30f;
 
         // 文字の部分も押せるよう、行全体を透明な当たり判定にする
-        Image row = CreateImage(canvas, "ContinuousToggle", null, Color.clear,
-            TopLeft, new Vector2(40, -800), new Vector2(300, 60));
-        CreateText(row.rectTransform, "Label", "連続モード", _mediumFont, 28, TextColor,
-            TopLeft, new Vector2(0, -10), new Vector2(170, height), TextAlignmentOptions.Left);
+        Image row = CreateImage(parent, "ContinuousToggle", null, Color.clear,
+            Center, new Vector2(-215, -188), new Vector2(240, height)); // 「次のツモ」の下に、左端をそろえて置く
 
         Image track = CreateImage(row.rectTransform, "Track", _rounded, LineColor,
-            TopLeft, new Vector2(180, -10), new Vector2(76, height));
+            TopLeft, Vector2.zero, new Vector2(76, height));
         track.raycastTarget = false;
+        CreateText(row.rectTransform, "Label", "連続モード", _mediumFont, 26, TextColor,
+            TopLeft, new Vector2(92, 0), new Vector2(148, height), TextAlignmentOptions.Left);
         Image knob = CreateImage(track.rectTransform, "Knob", _rounded, TextColor,
             Center, new Vector2(-18, 0), Vector2.one * knobSize);
         knob.pixelsPerUnitMultiplier = CornerRadius / (knobSize / 2f);
@@ -403,15 +406,19 @@ public static class UISetup
 
         Image card = CreateImage(root, "Card", _rounded, PanelColor, Center, Vector2.zero, new Vector2(760, 380));
         RectTransform cardRect = card.rectTransform;
-        TMP_Text title = CreateText(cardRect, "Title", "成功", _boldFont, 64, TextColor,
+
+        // カードは成功時だけ下に伸びるので、中身は上端を基準に置く
+        RectTransform content = CreateRect(cardRect, "Content", new Vector2(0.5f, 1f), Vector2.zero, cardRect.sizeDelta);
+        TMP_Text title = CreateText(content, "Title", "成功", _boldFont, 64, TextColor,
             Center, new Vector2(0, 105), new Vector2(700, 90), TextAlignmentOptions.Center);
-        TMP_Text message = CreateText(cardRect, "Message", "", _mediumFont, 26, SubTextColor,
+        TMP_Text message = CreateText(content, "Message", "", _mediumFont, 26, SubTextColor,
             Center, new Vector2(0, 30), new Vector2(700, 60), TextAlignmentOptions.Center);
 
-        Button next = CreateResultButton(cardRect, "NextButton", "次のツモ", "R", -230);
-        Button retry = CreateResultButton(cardRect, "RetryButton", "やり直す", "T", 0);
-        Button continueButton = CreateResultButton(cardRect, "ContinueButton", "このまま続行", "F", 0);
-        Button titleButton = CreateResultButton(cardRect, "TitleButton", "タイトル", "Esc", 230);
+        Button next = CreateResultButton(content, "NextButton", "次のツモ", "R", -230);
+        Button retry = CreateResultButton(content, "RetryButton", "やり直す", "T", 0);
+        Button continueButton = CreateResultButton(content, "ContinueButton", "このまま続行", "F", 0);
+        Button titleButton = CreateResultButton(content, "TitleButton", "タイトル", "Esc", 230);
+        BuildContinuousToggle(content, hud);
 
         SetReference(hud, "_resultGroup", AddGroup(root.gameObject));
         SetReference(hud, "_resultCard", cardRect);
