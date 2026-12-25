@@ -14,5 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   DAS_Delay: 0.3
   ARR_Speed: 0.05
+  Fall_Interval: 0.75
+  SoftDrop_Interval: 0.04
   LockDown_Time: 0.5
   LockDown_MoveLimit: 15

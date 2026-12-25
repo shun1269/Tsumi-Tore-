@@ -152,6 +152,7 @@ MonoBehaviour:
     TypeName: 
   autoRun: 1
   autoInjectGameObjects: []
+  _gameSettings: {fileID: 11400000, guid: efec5078edb8a144bb65afdbbf6bbd15, type: 2}
   _srsKickData: {fileID: 11400000, guid: 9f7f20824b28453c9bbd6480e0f45df2, type: 2}
   _tetriminoDatas:
   - {fileID: 11400000, guid: 1a8470e1d42123c49b55f8bca55bd47a, type: 2}
@@ -209,8 +210,8 @@ MonoBehaviour:
   _spawnPosition: {x: 4, y: 18}
   _boardOrigin: {x: -2.25, y: -4.5, z: 0}
   _cellSize: 0.5
-  _fallInterval: 0.75
   _visibleRows: 20
+  _nextCount: 5
 --- !u!4 &1400000202
 Transform:
   m_ObjectHideFlags: 0

@@ -6,6 +6,7 @@ public class PracticeSceneLifeTimeScope : LifetimeScope
 {
     private const string DefaultSrsKickDataResourcePath = "SRSKickData/DefaultSRSKickData";
 
+    [SerializeField] private GameSettings _gameSettings;
     [SerializeField] private SRSKickData _srsKickData;
     [SerializeField] private TetriminoData[] _tetriminoDatas;
 
@@ -18,12 +19,14 @@ public class PracticeSceneLifeTimeScope : LifetimeScope
     {
         ResolveDefaultReferences();
 
+        builder.RegisterInstance(_gameSettings);
         builder.RegisterInstance(_srsKickData);
         builder.RegisterInstance(_tetriminoDatas);
         builder.Register<Field>(Lifetime.Scoped);
         builder.Register<MoveUseCase>(Lifetime.Scoped);
         builder.Register<RotateUseCase>(Lifetime.Scoped);
         builder.Register<MinoGenerator>(Lifetime.Scoped);
+        builder.Register<PlaySession>(Lifetime.Scoped);
         builder.RegisterComponentInHierarchy<PracticeSceneDebugController>();
     }
 
