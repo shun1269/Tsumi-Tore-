@@ -22,7 +22,7 @@ public class RotateUseCase
         // Oミノは形状が変わらないため、その場で回転状態だけ更新する
         if (mino.Data.Type == MinoType.O)
         {
-            if (!IsValidPosition(mino, mino.Position, newRot))
+            if (!_field.CanPlace(mino, mino.Position, newRot))
             {
                 return false;
             }
@@ -57,7 +57,7 @@ public class RotateUseCase
         {
             Vector2Int candidatePosition = mino.Position + kickOffset;
 
-            if (!IsValidPosition(mino, candidatePosition, newRot))
+            if (!_field.CanPlace(mino, candidatePosition, newRot))
             {
                 continue;
             }
@@ -81,20 +81,4 @@ public class RotateUseCase
             return (RotationState)(((int)current + 3) % 4); // 反時計回りは時計回りの逆
         }
     }
-
-    private bool IsValidPosition(Tetrimino mino, Vector2Int position, RotationState rotation)
-    {
-        foreach (var offset in mino.Data.GetOffsets(rotation))
-        {
-            Vector2Int blockPos = position + offset;
-
-            if (_field.IsCellOccupied(blockPos))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-        
 }

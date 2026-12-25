@@ -44,6 +44,26 @@ public class Field
         return _grid[pos.x, pos.y] != MinoType.None; // None以外は占有されている
     }
 
+    // 指定したマスの種類を取得する（盤面内の座標のみ）
+    public MinoType GetCell(int x, int y)
+    {
+        return _grid[x, y];
+    }
+
+    // ミノを指定した位置・向きに置けるか（壁・床・他のブロックと重ならないか）
+    public bool CanPlace(Tetrimino mino, Vector2Int position, RotationState rotation)
+    {
+        foreach (var offset in mino.Data.GetOffsets(rotation))
+        {
+            if (IsCellOccupied(position + offset))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // ミノをグリッドに固定する
     public void PlaceMino(Tetrimino mino)
     {

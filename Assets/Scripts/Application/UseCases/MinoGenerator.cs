@@ -23,6 +23,20 @@ public class MinoGenerator
 
         RefillNextQueue();
     }
+
+    // キューを捨てて、新しいバッグから始める
+    public void Reset()
+    {
+        _nextQueue.Clear();
+        RefillNextQueue();
+    }
+
+    // 次に来るミノを、取り出さずに先頭から count 個見る
+    public IEnumerable<Tetrimino> PeekNext(int count)
+    {
+        return _nextQueue.Take(count);
+    }
+
     public Tetrimino GetNextMino()
     {
         if (_nextQueue.Count <= 7)
