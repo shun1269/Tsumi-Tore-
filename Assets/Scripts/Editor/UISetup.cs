@@ -22,7 +22,10 @@ public static class UISetup
     private const string RoundedSpritePath = "Assets/Graphics/UI/RoundedRect.png";
     private const string TitleScenePath = "Assets/Scenes/Title.unity";
     private const string PracticeScenePath = "Assets/Scenes/PracticeScene.unity";
-    private const string PromptedKey = "UISetup.Prompted";
+
+    // 練習シーンにこの項目がなければ、UI が未作成か古いと判断する。UI に部品を足したら、その項目名に変える
+    private const string LayoutMarker = "_continuousToggle:";
+    private const string PromptedKey = "UISetup.Prompted" + LayoutMarker;
 
     private static readonly Color BackgroundColor = new Color32(0x0F, 0x12, 0x18, 0xFF);
     private static readonly Color PanelColor = new Color32(0x1C, 0x21, 0x2C, 0xFF);
@@ -30,6 +33,8 @@ public static class UISetup
     private static readonly Color TextColor = new Color32(0xF2, 0xF4, 0xF8, 0xFF);
     private static readonly Color SubTextColor = new Color32(0x9A, 0xA3, 0xB5, 0xFF);
     private static readonly Color AccentColor = new Color32(0x4C, 0xC9, 0xF0, 0xFF);
+
+    private const float CornerRadius = 20f; // RoundedRect の角丸の半径（等倍のとき）
 
     private static readonly Vector2 Center = new Vector2(0.5f, 0.5f);
     private static readonly Vector2 TopLeft = new Vector2(0f, 1f);
@@ -39,7 +44,7 @@ public static class UISetup
     private static TMP_FontAsset _boldFont;
     private static Sprite _rounded;
 
-    // まだ用意していなければ、エディタを開いたときに一度だけ案内する
+    // UI が未作成か古ければ、エディタを開いたときやスクリプトの更新時に一度だけ案内する
     [InitializeOnLoadMethod]
     private static void PromptIfNeeded()
     {
@@ -50,14 +55,14 @@ public static class UISetup
 
         EditorApplication.delayCall += () =>
         {
-            if (File.Exists(GetFontAssetPath("Bold")) || EditorApplication.isPlayingOrWillChangePlaymode)
+            if (File.ReadAllText(PracticeScenePath).Contains(LayoutMarker) || EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 return;
             }
 
             SessionState.SetBool(PromptedKey, true);
             if (EditorUtility.DisplayDialog("積みトレ",
-                "UIの素材とシーンの準備がまだです。今セットアップしますか？\n\nあとからメニューの Tools > 積みトレ でも実行できます。",
+                "UIの準備がまだか、古いままです。今セットアップしますか？\n\nあとからメニューの Tools > 積みトレ でも実行できます。",
                 "セットアップする", "あとで"))
             {
                 Run();
@@ -132,7 +137,7 @@ public static class UISetup
         importer.textureType = TextureImporterType.Sprite;
         importer.spriteImportMode = SpriteImportMode.Single;
         importer.spritePixelsPerUnit = 200f;
-        importer.spriteBorder = new Vector4(44f, 44f, 44f, 44f);
+        importer.spriteBorder = new Vector4(40f, 40f, 40f, 40f);
         importer.mipmapEnabled = false;
         importer.alphaIsTransparency = true;
         importer.textureCompression = TextureImporterCompression.Uncompressed;
@@ -251,6 +256,7 @@ public static class UISetup
             Center, new Vector2(442, 492), new Vector2(240, 40), TextAlignmentOptions.Center).characterSpacing = 6f;
 
         BuildProgress(canvas, hud);
+        BuildContinuousToggle(canvas, hud);
         BuildControls(canvas);
         BuildCallout(canvas, hud);
         BuildResult(canvas, hud);
@@ -295,12 +301,49 @@ public static class UISetup
     private static Image CreateStep(RectTransform parent, string name, string label, float y, out TMP_Text text)
     {
         Image dot = CreateImage(parent, name + "Dot", _rounded, LineColor, TopLeft, new Vector2(2, y - 14), new Vector2(14, 14));
-        dot.pixelsPerUnitMultiplier = 3.2f; // 小さい円に見えるよう、角丸を縮める
+        dot.pixelsPerUnitMultiplier = CornerRadius / 7f; // 半径7の円にする
         dot.rectTransform.pivot = Center;
         dot.rectTransform.anchoredPosition = new Vector2(9, y - 21);
         text = CreateText(parent, name + "Text", label, _mediumFont, 28, SubTextColor,
             TopLeft, new Vector2(32, y), new Vector2(268, 42), TextAlignmentOptions.Left);
         return dot;
+    }
+
+    private static void BuildContinuousToggle(RectTransform canvas, PracticeHud hud)
+    {
+        const float height = 40f;
+        const float knobSize = 30f;
+
+        // 文字の部分も押せるよう、行全体を透明な当たり判定にする
+        Image row = CreateImage(canvas, "ContinuousToggle", null, Color.clear,
+            TopLeft, new Vector2(40, -800), new Vector2(300, 60));
+        CreateText(row.rectTransform, "Label", "連続モード", _mediumFont, 28, TextColor,
+            TopLeft, new Vector2(0, -10), new Vector2(170, height), TextAlignmentOptions.Left);
+
+        Image track = CreateImage(row.rectTransform, "Track", _rounded, LineColor,
+            TopLeft, new Vector2(180, -10), new Vector2(76, height));
+        track.raycastTarget = false;
+        Image knob = CreateImage(track.rectTransform, "Knob", _rounded, TextColor,
+            Center, new Vector2(-18, 0), Vector2.one * knobSize);
+        knob.pixelsPerUnitMultiplier = CornerRadius / (knobSize / 2f);
+        knob.raycastTarget = false;
+
+        var toggle = row.gameObject.AddComponent<Toggle>();
+        toggle.transition = Selectable.Transition.None;
+        toggle.targetGraphic = row;
+        toggle.navigation = new Navigation { mode = Navigation.Mode.None };
+        toggle.isOn = false;
+
+        var toggleSwitch = row.gameObject.AddComponent<ToggleSwitch>();
+        SetReference(toggleSwitch, "_track", track);
+        SetReference(toggleSwitch, "_knob", knob.rectTransform);
+        var serialized = new SerializedObject(toggleSwitch);
+        serialized.FindProperty("_knobOffset").floatValue = 18f;
+        serialized.FindProperty("_offColor").colorValue = LineColor;
+        serialized.FindProperty("_onColor").colorValue = AccentColor;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+
+        SetReference(hud, "_continuousToggle", toggle);
     }
 
     private static void BuildControls(RectTransform canvas)
@@ -317,6 +360,7 @@ public static class UISetup
             { "R", "次のツモ" },
             { "T", "やり直す" },
             { "G", "お手本の表示" },
+            { "L", "連続モード" },
             { "Esc", "タイトルへ" },
             { "", "" },
             { "1  2", "くるま / ライム" },
@@ -366,6 +410,7 @@ public static class UISetup
 
         Button next = CreateResultButton(cardRect, "NextButton", "次のツモ", "R", -230);
         Button retry = CreateResultButton(cardRect, "RetryButton", "やり直す", "T", 0);
+        Button continueButton = CreateResultButton(cardRect, "ContinueButton", "このまま続行", "F", 0);
         Button titleButton = CreateResultButton(cardRect, "TitleButton", "タイトル", "Esc", 230);
 
         SetReference(hud, "_resultGroup", AddGroup(root.gameObject));
@@ -374,6 +419,7 @@ public static class UISetup
         SetReference(hud, "_resultMessageText", message);
         SetReference(hud, "_nextButton", next);
         SetReference(hud, "_retryButton", retry);
+        SetReference(hud, "_continueButton", continueButton);
         SetReference(hud, "_titleButton", titleButton);
     }
 

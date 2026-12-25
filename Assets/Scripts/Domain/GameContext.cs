@@ -9,6 +9,9 @@ public class GameContext
     // どのモードを選んだかの情報を格納
     public GameMode SelectedMode { get; set; } = GameMode.Kuruma;
 
+    // パーフェクトクリア後、結果を出さずに次のツモへ進むか
+    public bool IsContinuous { get; set; }
+
     // ここにシーン間で供する情報を追加できる
 }
 

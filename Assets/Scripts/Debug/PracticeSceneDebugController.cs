@@ -50,16 +50,19 @@ public class PracticeSceneDebugController : MonoBehaviour
 
     private void Start()
     {
-        if (_hud == null)
+        if (_hud == null || !_hud.IsSetUp)
         {
-            Debug.LogError("UIがありません。メニューの Tools > 積みトレ > UIをセットアップ を実行してください。", this);
+            Debug.LogError("UIがないか、古いままです。メニューの Tools > 積みトレ > UIをセットアップ を実行してください。", this);
             enabled = false;
             return;
         }
 
         _hud.NextRequested += StartNext;
         _hud.RetryRequested += Retry;
+        _hud.ContinueRequested += Continue;
         _hud.TitleRequested += ReturnToTitle;
+        _hud.IsContinuous = _context.IsContinuous;
+        _hud.ContinuousChanged += isOn => _context.IsContinuous = isOn;
 
         DrawBackground();
         StartMode(_context.SelectedMode);
@@ -67,8 +70,7 @@ public class PracticeSceneDebugController : MonoBehaviour
 
     private void StartMode(GameMode mode)
     {
-        // ランダムは組み分けを自分で判断する練習なので、最初はお手本を隠す
-        _showsGuide = mode != GameMode.Random;
+        _showsGuide = false;
         _practice.Start(mode, _spawnPosition);
         RefreshVisuals();
     }
@@ -82,6 +84,12 @@ public class PracticeSceneDebugController : MonoBehaviour
     private void Retry()
     {
         _practice.Retry();
+        RefreshVisuals();
+    }
+
+    private void Continue()
+    {
+        _practice.Continue();
         RefreshVisuals();
     }
 
@@ -103,9 +111,15 @@ public class PracticeSceneDebugController : MonoBehaviour
             return;
         }
 
-        if (_practice.Tick(ReadInput(), Time.deltaTime))
+        if (!_practice.Tick(ReadInput(), Time.deltaTime))
         {
-            RefreshVisuals();
+            return;
+        }
+
+        RefreshVisuals();
+        if (_practice.State == GameState.Result_Success && _context.IsContinuous)
+        {
+            StartNext(); // 結果のカードは、表示される前に取り消される
         }
     }
 
@@ -118,7 +132,9 @@ public class PracticeSceneDebugController : MonoBehaviour
         else if (Input.GetKeyDown(KeyCode.Alpha0)) StartMode(GameMode.Free);
         else if (Input.GetKeyDown(KeyCode.R)) StartNext();
         else if (Input.GetKeyDown(KeyCode.T)) Retry();
+        else if (Input.GetKeyDown(KeyCode.F) && _practice.State == GameState.Result_Success) Continue();
         else if (Input.GetKeyDown(KeyCode.G)) ToggleGuide();
+        else if (Input.GetKeyDown(KeyCode.L)) _hud.IsContinuous = !_hud.IsContinuous;
         else return false;
 
         return true;

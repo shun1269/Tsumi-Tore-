@@ -26,6 +26,9 @@ public class PracticeHud : MonoBehaviour
     [SerializeField] private TMP_Text _perfectClearText;
     [SerializeField] private TMP_Text _remainingText;
 
+    [Header("連続モード")]
+    [SerializeField] private Toggle _continuousToggle;
+
     [Header("技の表示")]
     [SerializeField] private TMP_Text _calloutText;
     [SerializeField] private CanvasGroup _calloutGroup;
@@ -36,7 +39,8 @@ public class PracticeHud : MonoBehaviour
     [SerializeField] private TMP_Text _resultTitleText;
     [SerializeField] private TMP_Text _resultMessageText;
     [SerializeField] private Button _nextButton;
-    [SerializeField] private Button _retryButton;
+    [SerializeField] private Button _retryButton; // 失敗したときだけ出す
+    [SerializeField] private Button _continueButton; // 成功したときだけ出す
     [SerializeField] private Button _titleButton;
 
     private GameState _shownState = GameState.Title;
@@ -46,13 +50,31 @@ public class PracticeHud : MonoBehaviour
 
     public event Action NextRequested;
     public event Action RetryRequested;
+    public event Action ContinueRequested;
     public event Action TitleRequested;
+    public event Action<bool> ContinuousChanged;
+
+    /// <summary>必要な部品がそろっているか。セットアップが古いと false になる</summary>
+    public bool IsSetUp => _continuousToggle != null && _continueButton != null;
+
+    public bool IsContinuous
+    {
+        get => _continuousToggle.isOn;
+        set => _continuousToggle.isOn = value;
+    }
 
     private void Awake()
     {
+        if (!IsSetUp)
+        {
+            return;
+        }
+
         _nextButton.onClick.AddListener(() => Request(NextRequested));
         _retryButton.onClick.AddListener(() => Request(RetryRequested));
+        _continueButton.onClick.AddListener(() => Request(ContinueRequested));
         _titleButton.onClick.AddListener(() => Request(TitleRequested));
+        _continuousToggle.onValueChanged.AddListener(isOn => Request(() => ContinuousChanged?.Invoke(isOn)));
 
         _calloutGroup.alpha = 0f;
         _resultGroup.alpha = 0f;
@@ -76,7 +98,7 @@ public class PracticeHud : MonoBehaviour
 
     private void RenderHeader(PracticeSession practice, bool showsGuide)
     {
-        bool isFree = practice.Mode == GameMode.Free;
+        bool isFree = practice.State == GameState.FreePlay;
         _progressRoot.SetActive(!isFree);
 
         if (isFree)
@@ -86,9 +108,9 @@ public class PracticeHud : MonoBehaviour
             return;
         }
 
-        // お手本を隠している間は、どちらで組むかも伏せておく
+        // お手本を隠している間は、答えになる情報も伏せておく
         bool hidesAnswer = practice.State == GameState.PracticePhase1_BuildTSD && !showsGuide;
-        _modeText.text = hidesAnswer ? "組み分け練習" : practice.Template.Name;
+        _modeText.text = hidesAnswer && practice.Mode == GameMode.Random ? "組み分け練習" : practice.Template.Name;
         _carryText.text = $"{practice.CarriedMino} 繰り越し"
             + (!hidesAnswer && practice.Template.IsMirrored ? "・左右反転" : "");
     }
@@ -121,17 +143,16 @@ public class PracticeHud : MonoBehaviour
 
     private void PlayCallout(GameState state)
     {
-        _calloutGroup.DOKill();
-        _calloutGroup.alpha = 0f;
-
         string text = state == GameState.PracticePhase2_BuildPC ? "T-SPIN DOUBLE"
             : state == GameState.Result_Success ? "PERFECT CLEAR"
             : null;
         if (text == null)
         {
+            // 連続モードでは次のツモが始まるので、表示中の技名は消さずに自然に消えるのを待つ
             return;
         }
 
+        _calloutGroup.DOKill();
         _calloutText.text = text;
         _calloutGroup.alpha = 1f;
         _calloutGroup.DOFade(0f, 0.4f).SetDelay(0.8f).SetLink(gameObject);
@@ -168,7 +189,7 @@ public class PracticeHud : MonoBehaviour
     private void RenderResult(PracticeSession practice, bool isGameOver)
     {
         bool isSuccess = practice.State == GameState.Result_Success;
-        bool isFreeOver = practice.Mode == GameMode.Free && isGameOver;
+        bool isFreeOver = practice.State == GameState.FreePlay && isGameOver;
         bool shows = isSuccess || isFreeOver || practice.State == GameState.Result_Failed;
         if (shows == _isResultShown)
         {
@@ -185,6 +206,9 @@ public class PracticeHud : MonoBehaviour
             _resultGroup.DOFade(0f, 0.12f).SetLink(gameObject);
             return;
         }
+
+        _continueButton.gameObject.SetActive(isSuccess);
+        _retryButton.gameObject.SetActive(!isSuccess);
 
         _resultTitleText.text = isSuccess ? "成功" : isFreeOver ? "ゲームオーバー" : "失敗";
         _resultTitleText.color = isSuccess ? SuccessColor : FailureColor;

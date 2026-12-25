@@ -78,6 +78,15 @@ public class PracticeSession
         _playSession.Start(_spawnPosition, _sequence, CarriedMino);
     }
 
+    /// <summary>成功したあと、盤面・ホールド・ツモを引き継いで自由に続ける</summary>
+    public void Continue()
+    {
+        if (State == GameState.Result_Success)
+        {
+            State = GameState.FreePlay;
+        }
+    }
+
     /// <summary>1フレーム進める。盤面の見た目が変わったら true を返す。</summary>
     public bool Tick(PlayInput input, float deltaTime)
     {
@@ -89,7 +98,7 @@ public class PracticeSession
         int placedCount = _playSession.PlacedCount;
         bool changed = _playSession.Tick(input, deltaTime);
 
-        if (Mode != GameMode.Free)
+        if (State != GameState.FreePlay)
         {
             if (_playSession.PlacedCount > placedCount)
             {
