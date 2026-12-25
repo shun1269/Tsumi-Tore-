@@ -1,5 +1,7 @@
+using DG.Tweening;
 using UnityEngine;
-using UnityEngine.SceneManagement;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 using VContainer;
 
 /// <summary>
@@ -8,73 +10,73 @@ using VContainer;
 public class TitleController : MonoBehaviour
 {
     private const string PracticeSceneName = "PracticeScene";
-    private const float ReferenceHeight = 720f; // この高さを基準に、画面サイズに合わせて拡大縮小する
 
-    private static readonly GameMode[] Modes = { GameMode.Kuruma, GameMode.Lime };
-    private static readonly string[] Labels =
-    {
-        "くるまDPC\n<size=18>S・Z・O 繰り越し</size>",
-        "ライムDPC\n<size=18>S・Z 繰り越し</size>",
-    };
+    [SerializeField] private Button _kurumaButton;
+    [SerializeField] private Button _limeButton;
+    [SerializeField] private SceneFader _fader;
+    [SerializeField] private CanvasGroup[] _entranceGroups; // 上から順に浮かび上がらせる要素
 
     private GameContext _context;
-    private int _selectedIndex;
+    private GameObject _lastSelected;
 
     [Inject]
     public void Construct(GameContext context)
     {
         _context = context;
-        _selectedIndex = Mathf.Max(0, System.Array.IndexOf(Modes, context.SelectedMode)); // 前回選んだものを選んでおく
     }
 
+    private void Start()
+    {
+        if (_kurumaButton == null)
+        {
+            Debug.LogError("UIがありません。メニューの Tools > 積みトレ > UIをセットアップ を実行してください。", this);
+            return;
+        }
+
+        _kurumaButton.onClick.AddListener(() => StartPractice(GameMode.Kuruma));
+        _limeButton.onClick.AddListener(() => StartPractice(GameMode.Lime));
+
+        // 前回選んだものを選んでおく
+        Button initial = _context.SelectedMode == GameMode.Lime ? _limeButton : _kurumaButton;
+        _lastSelected = initial.gameObject;
+        EventSystem.current.SetSelectedGameObject(_lastSelected);
+
+        PlayEntrance();
+    }
+
+    // 何もない場所をクリックすると選択が外れ、キーで操作できなくなるので元に戻す
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.UpArrow))
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem.currentSelectedGameObject != null)
         {
-            _selectedIndex = (_selectedIndex + Modes.Length - 1) % Modes.Length;
+            _lastSelected = eventSystem.currentSelectedGameObject;
         }
-        else if (Input.GetKeyDown(KeyCode.DownArrow))
+        else if (_lastSelected != null)
         {
-            _selectedIndex = (_selectedIndex + 1) % Modes.Length;
-        }
-        else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space))
-        {
-            StartPractice(Modes[_selectedIndex]);
+            eventSystem.SetSelectedGameObject(_lastSelected);
         }
     }
 
-    private void OnGUI()
+    private void PlayEntrance()
     {
-        float scale = Screen.height / ReferenceHeight;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-        float width = Screen.width / scale;
-
-        var titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 64, alignment = TextAnchor.MiddleCenter };
-        var textStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
-        var buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 32, richText = true };
-
-        GUI.Label(new Rect(0, 110, width, 100), "積みトレ", titleStyle);
-        GUI.Label(new Rect(0, 220, width, 40), "練習するDPCを選んでください", textStyle);
-
-        const float buttonWidth = 420f;
-        const float buttonHeight = 100f;
-        for (int i = 0; i < Modes.Length; i++)
+        for (int i = 0; i < _entranceGroups.Length; i++)
         {
-            var rect = new Rect((width - buttonWidth) / 2f, 300 + i * 125, buttonWidth, buttonHeight);
-            GUI.backgroundColor = i == _selectedIndex ? Color.yellow : Color.white;
-            if (GUI.Button(rect, Labels[i], buttonStyle))
-            {
-                StartPractice(Modes[i]);
-            }
-        }
+            CanvasGroup group = _entranceGroups[i];
+            var rect = (RectTransform)group.transform;
+            Vector2 position = rect.anchoredPosition;
+            float delay = 0.1f + i * 0.08f;
 
-        GUI.backgroundColor = Color.white;
-        GUI.Label(new Rect(0, 570, width, 40), "クリック、または ↑↓ で選んで Enter", textStyle);
+            group.alpha = 0f;
+            rect.anchoredPosition = position + Vector2.down * 24f;
+            group.DOFade(1f, 0.4f).SetDelay(delay).SetLink(gameObject);
+            rect.DOAnchorPos(position, 0.4f).SetDelay(delay).SetEase(Ease.OutCubic).SetLink(gameObject);
+        }
     }
 
     private void StartPractice(GameMode mode)
     {
         _context.SelectedMode = mode;
-        SceneManager.LoadScene(PracticeSceneName);
+        _fader.LoadScene(PracticeSceneName);
     }
 }
