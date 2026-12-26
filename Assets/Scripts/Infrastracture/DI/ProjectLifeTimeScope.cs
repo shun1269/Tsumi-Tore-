@@ -25,7 +25,7 @@ public class ProjectLifetimeScope : LifetimeScope
     {
         ResolveDefaultReferences();
 
-        builder.Register<GameContext>(Lifetime.Singleton);
+        builder.RegisterInstance(GameContext.Shared);
 
         builder.RegisterInstance(_gameSettings);
         builder.RegisterInstance(_srsKickData);

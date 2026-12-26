@@ -19,6 +19,7 @@ public class PracticeSceneLifeTimeScope : LifetimeScope
     {
         ResolveDefaultReferences();
 
+        builder.RegisterInstance(GameContext.Shared);
         builder.RegisterInstance(_gameSettings);
         builder.RegisterInstance(_srsKickData);
         builder.RegisterInstance(_tetriminoDatas);
@@ -27,6 +28,7 @@ public class PracticeSceneLifeTimeScope : LifetimeScope
         builder.Register<RotateUseCase>(Lifetime.Scoped);
         builder.Register<MinoGenerator>(Lifetime.Scoped);
         builder.Register<PlaySession>(Lifetime.Scoped);
+        builder.Register<PracticeSession>(Lifetime.Scoped);
         builder.RegisterComponentInHierarchy<PracticeSceneDebugController>();
     }
 

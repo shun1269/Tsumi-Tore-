@@ -24,11 +24,30 @@ public class MinoGenerator
         RefillNextQueue();
     }
 
-    // キューを捨てて、新しいバッグから始める
-    public void Reset()
+    // キューを捨てて、指定した並びから始める（使い切った後は通常のバッグが続く）
+    public void Reset(IEnumerable<MinoType> sequence)
     {
         _nextQueue.Clear();
-        RefillNextQueue();
+        Enqueue(sequence);
+    }
+
+    // 7種1巡をシャッフルした並びを作る
+    public List<MinoType> CreateBag()
+    {
+        for(int i=_bag.Count -1; i>0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            var temp = _bag[i];
+            _bag[i] = _bag[j];
+            _bag[j] = temp;
+        }
+
+        return new List<MinoType>(_bag);
+    }
+
+    public Tetrimino Create(MinoType type)
+    {
+        return new Tetrimino(_allTetriminoData.First(t => t.Type == type));
     }
 
     // 次に来るミノを、取り出さずに先頭から count 個見る
@@ -49,21 +68,14 @@ public class MinoGenerator
 
     private void RefillNextQueue()
     {
-        // バッグをシャッフルして
-        for(int i=_bag.Count -1; i>0; i--)
-        {
-            int j = Random.Range(0, i + 1);
-            var temp = _bag[i];
-            _bag[i] = _bag[j];
-            _bag[j] = temp;
-        }
+        Enqueue(CreateBag());
+    }
 
-        // キューに追加
-        foreach (var minoType in _bag)
+    private void Enqueue(IEnumerable<MinoType> types)
+    {
+        foreach (var type in types)
         {
-            var data = _allTetriminoData.First(t => t.Type == minoType);
-            var tetrimino = new Tetrimino(data);
-            _nextQueue.Enqueue(tetrimino);
+            _nextQueue.Enqueue(Create(type));
         }
     }
 }
