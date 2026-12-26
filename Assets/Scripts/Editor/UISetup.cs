@@ -19,13 +19,13 @@ public static class UISetup
     private const string EssentialsMarkerPath = "Assets/TextMesh Pro/Resources/TMP Settings.asset";
     private const string EssentialsPackagePath = "Package Resources/TMP Essential Resources.unitypackage";
     private const string FontFolder = "Assets/Fonts/";
-    private const string RoundedSpritePath = "Assets/Graphics/UI/RoundedRect.png";
     private const string TitleScenePath = "Assets/Scenes/Title.unity";
     private const string PracticeScenePath = "Assets/Scenes/PracticeScene.unity";
 
-    // 練習シーンにこの項目がなければ、UI が未作成か古いと判断する。UI に部品を足したら、その項目名に変える
-    private const string LayoutMarker = "_continuousOnText:";
-    private const string PromptedKey = "UISetup.Prompted" + LayoutMarker;
+    // シーンにこの文字列がなければ、UI が未作成か古いと判断する。UI に部品を足したら、その名前に変える
+    private const string TitleMarker = "m_Name: CarryMinos";
+    private const string PracticeMarker = "_continuousOnText:";
+    private const string PromptedKey = "UISetup.Prompted." + TitleMarker + PracticeMarker;
 
     private static readonly Color BackgroundColor = new Color32(0x0F, 0x12, 0x18, 0xFF);
     private static readonly Color PanelColor = new Color32(0x1C, 0x21, 0x2C, 0xFF);
@@ -34,7 +34,29 @@ public static class UISetup
     private static readonly Color SubTextColor = new Color32(0x9A, 0xA3, 0xB5, 0xFF);
     private static readonly Color AccentColor = new Color32(0x4C, 0xC9, 0xF0, 0xFF);
 
-    private const float CornerRadius = 20f; // RoundedRect の角丸の半径（等倍のとき）
+    // カードに描く絵。文字はミノの種類で、小文字は同じ種類の2つ目、- は空き。
+    // 形は DpcTemplate と同じで、内訳は組み方の一例
+    private static readonly string[] KurumaPicture =
+    {
+        "-------s--",
+        "-------ssI",
+        "SLLJJ---sI",
+        "SSLJZZ-OOI",
+        "-SLJ-ZZOOI",
+    };
+
+    private static readonly string[] LimePicture =
+    {
+        "---OO-----",
+        "I--OO-----",
+        "I---ssZZLL",
+        "IJ-ssSSZZL",
+        "IJJJSS---L",
+    };
+
+    private static readonly string[] SPicture = { "-SS", "SS-" };
+    private static readonly string[] ZPicture = { "ZZ-", "-ZZ" };
+    private static readonly string[] OPicture = { "OO", "OO" };
 
     private static readonly Vector2 Center = new Vector2(0.5f, 0.5f);
     private static readonly Vector2 TopLeft = new Vector2(0f, 1f);
@@ -42,7 +64,6 @@ public static class UISetup
 
     private static TMP_FontAsset _mediumFont;
     private static TMP_FontAsset _boldFont;
-    private static Sprite _rounded;
 
     // UI が未作成か古ければ、エディタを開いたときやスクリプトの更新時に一度だけ案内する
     [InitializeOnLoadMethod]
@@ -55,7 +76,9 @@ public static class UISetup
 
         EditorApplication.delayCall += () =>
         {
-            if (File.ReadAllText(PracticeScenePath).Contains(LayoutMarker) || EditorApplication.isPlayingOrWillChangePlaymode)
+            bool isUpToDate = File.ReadAllText(TitleScenePath).Contains(TitleMarker)
+                && File.ReadAllText(PracticeScenePath).Contains(PracticeMarker);
+            if (isUpToDate || EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 return;
             }
@@ -113,7 +136,6 @@ public static class UISetup
     {
         string originalScenePath = SceneManager.GetActiveScene().path;
 
-        ImportRoundedSprite();
         BuildTitle();
         BuildPractice();
         AssetDatabase.SaveAssets();
@@ -129,28 +151,10 @@ public static class UISetup
     // ---- 素材 ----
 
     // シーンを開くと、使われていない素材はメモリから外されて参照が切れるため、開いた後に毎回読み込む
-    private static void LoadAssets()
+    private static void LoadFonts()
     {
         _mediumFont = LoadOrCreateFont("Medium");
         _boldFont = LoadOrCreateFont("Bold");
-        _rounded = AssetDatabase.LoadAssetAtPath<Sprite>(RoundedSpritePath);
-        if (_rounded == null)
-        {
-            throw new System.InvalidOperationException($"{RoundedSpritePath} を読み込めません。");
-        }
-    }
-
-    private static void ImportRoundedSprite()
-    {
-        var importer = (TextureImporter)AssetImporter.GetAtPath(RoundedSpritePath);
-        importer.textureType = TextureImporterType.Sprite;
-        importer.spriteImportMode = SpriteImportMode.Single;
-        importer.spritePixelsPerUnit = 200f;
-        importer.spriteBorder = new Vector4(40f, 40f, 40f, 40f);
-        importer.mipmapEnabled = false;
-        importer.alphaIsTransparency = true;
-        importer.textureCompression = TextureImporterCompression.Uncompressed;
-        importer.SaveAndReimport();
     }
 
     private static string GetFontAssetPath(string weight)
@@ -195,7 +199,7 @@ public static class UISetup
     private static void BuildTitle()
     {
         Scene scene = EditorSceneManager.OpenScene(TitleScenePath);
-        LoadAssets();
+        LoadFonts();
         RectTransform canvas = PrepareScene(scene);
 
         TMP_Text title = CreateText(canvas, "Title", "積みトレ", _boldFont, 128, TextColor,
@@ -204,8 +208,10 @@ public static class UISetup
         TMP_Text subtitle = CreateText(canvas, "Subtitle", "練習するDPCを選んでください", _mediumFont, 32, SubTextColor,
             Center, new Vector2(0, 180), new Vector2(1200, 60), TextAlignmentOptions.Center);
 
-        Button kuruma = CreateModeButton(canvas, "KurumaButton", -250, DpcTemplate.Kuruma, "S・Z・O 繰り越し");
-        Button lime = CreateModeButton(canvas, "LimeButton", 250, DpcTemplate.Lime, "S・Z 繰り越し");
+        Button kuruma = CreateModeButton(canvas, "KurumaButton", -250, DpcTemplate.Kuruma.Name, KurumaPicture,
+            SPicture, ZPicture, OPicture);
+        Button lime = CreateModeButton(canvas, "LimeButton", 250, DpcTemplate.Lime.Name, LimePicture,
+            SPicture, ZPicture);
         SetHorizontalNavigation(kuruma, lime);
 
         TMP_Text hint = CreateText(canvas, "Hint", "← → で選択　　Enter で決定", _mediumFont, 24, SubTextColor,
@@ -228,26 +234,90 @@ public static class UISetup
         EditorSceneManager.SaveScene(scene);
     }
 
-    private static Button CreateModeButton(RectTransform parent, string name, float x, DpcTemplate template, string description)
+    private static Button CreateModeButton(RectTransform parent, string name, float x, string label,
+        string[] picture, params string[][] carries)
     {
         Button button = CreateButton(parent, name, new Vector2(x, -70), new Vector2(440, 380), true);
         var root = (RectTransform)button.transform;
 
-        // 組む形を小さく描いて、どちらのDPCか見分けられるようにする
-        const float cellSize = 26f;
         RectTransform shape = CreateRect(root, "Shape", Center, new Vector2(0, 60), Vector2.zero);
-        foreach (Vector2Int cell in template.StackCells)
+        DrawMinos(shape, picture, Vector2.zero, 26f);
+
+        CreateText(root, "Name", label, _boldFont, 44, TextColor,
+            Center, new Vector2(0, -75), new Vector2(400, 60), TextAlignmentOptions.Center);
+        CreateCarries(root, carries);
+        return button;
+    }
+
+    // 繰り越せるミノの絵と「繰り越し」の文字を、全体が中央に来るように横に並べる
+    private static void CreateCarries(RectTransform parent, string[][] carries)
+    {
+        const float cellSize = 14f;
+        const float gap = 20f;
+        const float textWidth = 100f;
+
+        float width = textWidth;
+        foreach (string[] carry in carries)
         {
-            var position = new Vector2((cell.x - (Field.WIDTH - 1) / 2f) * cellSize, (cell.y - 2f) * cellSize);
-            Image image = CreateImage(shape, "Cell", null, AccentColor, Center, position, Vector2.one * (cellSize - 2f));
-            image.raycastTarget = false;
+            width += carry[0].Length * cellSize + gap;
         }
 
-        CreateText(root, "Name", template.Name, _boldFont, 44, TextColor,
-            Center, new Vector2(0, -75), new Vector2(400, 60), TextAlignmentOptions.Center);
-        CreateText(root, "Description", description, _mediumFont, 24, SubTextColor,
-            Center, new Vector2(0, -130), new Vector2(400, 40), TextAlignmentOptions.Center);
-        return button;
+        RectTransform root = CreateRect(parent, "CarryMinos", Center, new Vector2(0, -132), Vector2.zero);
+        float x = -width / 2f;
+        foreach (string[] carry in carries)
+        {
+            float carryWidth = carry[0].Length * cellSize;
+            DrawMinos(root, carry, new Vector2(x + carryWidth / 2f, 0), cellSize);
+            x += carryWidth + gap;
+        }
+
+        CreateText(root, "Label", "繰り越し", _mediumFont, 24, SubTextColor,
+            Center, new Vector2(x + textWidth / 2f, 0), new Vector2(textWidth, 40), TextAlignmentOptions.Left);
+    }
+
+    // 上の段から順に並んだ絵を、center を中心に描く。
+    // 同じ色のミノが隣り合っても見分けられるよう、1つのミノの中はすき間なくつなげる
+    private static void DrawMinos(RectTransform parent, string[] rows, Vector2 center, float cellSize)
+    {
+        for (int row = 0; row < rows.Length; row++)
+        {
+            DrawRuns(parent, rows, row, 1, center, cellSize); // 横のつながり
+            if (row + 1 < rows.Length)
+            {
+                DrawRuns(parent, rows, row, 2, center, cellSize); // 下の段とのつながり
+            }
+        }
+    }
+
+    // row 段目から height 段ぶん同じミノになっている列を、横に続くところまでまとめて1枚の長方形で描く
+    private static void DrawRuns(RectTransform parent, string[] rows, int row, int height, Vector2 center, float cellSize)
+    {
+        const float gap = 3f; // ミノとミノのすき間
+
+        string cells = rows[row];
+        string lastCells = rows[row + height - 1];
+        for (int start = 0; start < cells.Length;)
+        {
+            char mino = cells[start];
+            int end = start;
+            while (end < cells.Length && cells[end] == mino && lastCells[end] == mino)
+            {
+                end++;
+            }
+
+            if (end == start || mino == '-')
+            {
+                start = Mathf.Max(end, start + 1);
+                continue;
+            }
+
+            var type = (MinoType)System.Enum.Parse(typeof(MinoType), mino.ToString(), true);
+            var offset = new Vector2((start + end - cells.Length) / 2f, (rows.Length - height) / 2f - row);
+            var size = new Vector2((end - start) * cellSize - gap, height * cellSize - gap);
+            Image image = CreateImage(parent, "Mino", MinoColor.Get(type), Center, center + offset * cellSize, size);
+            image.raycastTarget = false;
+            start = end;
+        }
     }
 
     // ---- 練習 ----
@@ -255,7 +325,7 @@ public static class UISetup
     private static void BuildPractice()
     {
         Scene scene = EditorSceneManager.OpenScene(PracticeScenePath);
-        LoadAssets();
+        LoadFonts();
         RectTransform canvas = PrepareScene(scene);
         var hud = canvas.gameObject.AddComponent<PracticeHud>();
 
@@ -313,8 +383,7 @@ public static class UISetup
 
     private static Image CreateStep(RectTransform parent, string name, string label, float y, out TMP_Text text)
     {
-        Image dot = CreateImage(parent, name + "Dot", _rounded, LineColor, TopLeft, new Vector2(2, y - 14), new Vector2(14, 14));
-        dot.pixelsPerUnitMultiplier = CornerRadius / 7f; // 半径7の円にする
+        Image dot = CreateImage(parent, name + "Dot", LineColor, TopLeft, new Vector2(2, y - 14), new Vector2(14, 14));
         dot.rectTransform.pivot = Center;
         dot.rectTransform.anchoredPosition = new Vector2(9, y - 21);
         text = CreateText(parent, name + "Text", label, _mediumFont, 28, SubTextColor,
@@ -328,17 +397,16 @@ public static class UISetup
         const float knobSize = 30f;
 
         // 文字の部分も押せるよう、行全体を透明な当たり判定にする
-        Image row = CreateImage(parent, "ContinuousToggle", null, Color.clear,
+        Image row = CreateImage(parent, "ContinuousToggle", Color.clear,
             Center, new Vector2(-215, -188), new Vector2(240, height)); // 「次のツモ」の下に、左端をそろえて置く
 
-        Image track = CreateImage(row.rectTransform, "Track", _rounded, LineColor,
+        Image track = CreateImage(row.rectTransform, "Track", LineColor,
             TopLeft, Vector2.zero, new Vector2(76, height));
         track.raycastTarget = false;
         CreateText(row.rectTransform, "Label", "連続モード", _mediumFont, 26, TextColor,
             TopLeft, new Vector2(92, 0), new Vector2(148, height), TextAlignmentOptions.Left);
-        Image knob = CreateImage(track.rectTransform, "Knob", _rounded, TextColor,
+        Image knob = CreateImage(track.rectTransform, "Knob", TextColor,
             Center, new Vector2(-18, 0), Vector2.one * knobSize);
-        knob.pixelsPerUnitMultiplier = CornerRadius / (knobSize / 2f);
         knob.raycastTarget = false;
 
         var toggle = row.gameObject.AddComponent<Toggle>();
@@ -414,7 +482,7 @@ public static class UISetup
         var dim = root.gameObject.AddComponent<Image>();
         dim.color = new Color(0f, 0f, 0f, 0.55f);
 
-        Image card = CreateImage(root, "Card", _rounded, PanelColor, Center, Vector2.zero, new Vector2(760, 380));
+        Image card = CreateImage(root, "Card", PanelColor, Center, Vector2.zero, new Vector2(760, 380));
         RectTransform cardRect = card.rectTransform;
 
         // カードは成功時だけ下に伸びるので、中身は上端を基準に置く
@@ -509,12 +577,10 @@ public static class UISetup
         rect.sizeDelta = Vector2.zero;
     }
 
-    private static Image CreateImage(RectTransform parent, string name, Sprite sprite, Color color,
+    private static Image CreateImage(RectTransform parent, string name, Color color,
         Vector2 anchor, Vector2 position, Vector2 size)
     {
         var image = CreateRect(parent, name, anchor, position, size).gameObject.AddComponent<Image>();
-        image.sprite = sprite;
-        image.type = sprite != null ? Image.Type.Sliced : Image.Type.Simple;
         image.color = color;
         return image;
     }
@@ -533,11 +599,11 @@ public static class UISetup
         return text;
     }
 
-    // 外側の角丸を枠線、内側の角丸を面として重ねる
+    // 外側を枠線、内側を面として重ねる
     private static Button CreateButton(RectTransform parent, string name, Vector2 position, Vector2 size, bool keepsSelection)
     {
-        Image outline = CreateImage(parent, name, _rounded, LineColor, Center, position, size);
-        Image fill = CreateImage(outline.rectTransform, "Fill", _rounded, PanelColor, Center, Vector2.zero, size - Vector2.one * 6f);
+        Image outline = CreateImage(parent, name, LineColor, Center, position, size);
+        Image fill = CreateImage(outline.rectTransform, "Fill", PanelColor, Center, Vector2.zero, size - Vector2.one * 6f);
         fill.raycastTarget = false;
 
         var button = outline.gameObject.AddComponent<Button>();
@@ -572,7 +638,7 @@ public static class UISetup
     // 最後に作って、すべての UI の手前に置く
     private static SceneFader CreateFader(RectTransform canvas)
     {
-        Image image = CreateImage(canvas, "Fader", null, BackgroundColor, Center, Vector2.zero, Vector2.zero);
+        Image image = CreateImage(canvas, "Fader", BackgroundColor, Center, Vector2.zero, Vector2.zero);
         Stretch(image.rectTransform);
         AddGroup(image.gameObject);
         return image.gameObject.AddComponent<SceneFader>();

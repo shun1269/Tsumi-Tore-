@@ -173,23 +173,23 @@ public class PracticeSceneDebugController : MonoBehaviour
         Tetrimino current = _session.CurrentMino;
         if (current != null)
         {
-            Color ghostColor = GetColor(current.Type);
+            Color ghostColor = MinoColor.Get(current.Type);
             ghostColor.a = 0.3f;
             DrawMino(current, _session.GetLandingPosition(), ghostColor, 0);
-            DrawMino(current, current.Position, GetColor(current.Type), 1);
+            DrawMino(current, current.Position, MinoColor.Get(current.Type), 1);
         }
 
         if (_session.HeldMino != null)
         {
             // このターンでホールドを使ったら灰色にする
-            Color heldColor = _session.CanHold ? GetColor(_session.HeldMino.Type) : Color.gray;
+            Color heldColor = _session.CanHold ? MinoColor.Get(_session.HeldMino.Type) : Color.gray;
             DrawPreview(_session.HeldMino, HoldCenter, heldColor);
         }
 
         int nextIndex = 0;
         foreach (Tetrimino next in _session.PeekNext(_nextCount))
         {
-            DrawPreview(next, NextCenter + Vector2.down * (nextIndex * PreviewSize.y), GetColor(next.Type));
+            DrawPreview(next, NextCenter + Vector2.down * (nextIndex * PreviewSize.y), MinoColor.Get(next.Type));
             nextIndex++;
         }
 
@@ -271,7 +271,7 @@ public class PracticeSceneDebugController : MonoBehaviour
                 MinoType type = _field.GetCell(x, y);
                 if (type != MinoType.None)
                 {
-                    DrawBlock(new Vector2Int(x, y), GetColor(type), 0);
+                    DrawBlock(new Vector2Int(x, y), MinoColor.Get(type), 0);
                 }
             }
         }
@@ -327,20 +327,5 @@ public class PracticeSceneDebugController : MonoBehaviour
         block.transform.localScale = new Vector3(size.x * _cellSize, size.y * _cellSize, 1f);
         block.color = color;
         block.sortingOrder = sortingOrder;
-    }
-
-    private static Color GetColor(MinoType type)
-    {
-        switch (type)
-        {
-            case MinoType.I: return new Color(0.2f, 0.85f, 0.95f);
-            case MinoType.O: return new Color(0.95f, 0.85f, 0.2f);
-            case MinoType.T: return new Color(0.7f, 0.35f, 0.9f);
-            case MinoType.S: return new Color(0.35f, 0.85f, 0.35f);
-            case MinoType.Z: return new Color(0.9f, 0.3f, 0.3f);
-            case MinoType.J: return new Color(0.3f, 0.45f, 0.95f);
-            case MinoType.L: return new Color(0.95f, 0.6f, 0.2f);
-            default: return Color.gray;
-        }
     }
 }
