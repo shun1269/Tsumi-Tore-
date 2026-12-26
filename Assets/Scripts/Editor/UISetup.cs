@@ -113,10 +113,7 @@ public static class UISetup
     {
         string originalScenePath = SceneManager.GetActiveScene().path;
 
-        _rounded = LoadRoundedSprite();
-        _mediumFont = LoadOrCreateFont("Medium");
-        _boldFont = LoadOrCreateFont("Bold");
-
+        ImportRoundedSprite();
         BuildTitle();
         BuildPractice();
         AssetDatabase.SaveAssets();
@@ -131,7 +128,19 @@ public static class UISetup
 
     // ---- 素材 ----
 
-    private static Sprite LoadRoundedSprite()
+    // シーンを開くと、使われていない素材はメモリから外されて参照が切れるため、開いた後に毎回読み込む
+    private static void LoadAssets()
+    {
+        _mediumFont = LoadOrCreateFont("Medium");
+        _boldFont = LoadOrCreateFont("Bold");
+        _rounded = AssetDatabase.LoadAssetAtPath<Sprite>(RoundedSpritePath);
+        if (_rounded == null)
+        {
+            throw new System.InvalidOperationException($"{RoundedSpritePath} を読み込めません。");
+        }
+    }
+
+    private static void ImportRoundedSprite()
     {
         var importer = (TextureImporter)AssetImporter.GetAtPath(RoundedSpritePath);
         importer.textureType = TextureImporterType.Sprite;
@@ -142,7 +151,6 @@ public static class UISetup
         importer.alphaIsTransparency = true;
         importer.textureCompression = TextureImporterCompression.Uncompressed;
         importer.SaveAndReimport();
-        return AssetDatabase.LoadAssetAtPath<Sprite>(RoundedSpritePath);
     }
 
     private static string GetFontAssetPath(string weight)
@@ -187,6 +195,7 @@ public static class UISetup
     private static void BuildTitle()
     {
         Scene scene = EditorSceneManager.OpenScene(TitleScenePath);
+        LoadAssets();
         RectTransform canvas = PrepareScene(scene);
 
         TMP_Text title = CreateText(canvas, "Title", "積みトレ", _boldFont, 128, TextColor,
@@ -246,6 +255,7 @@ public static class UISetup
     private static void BuildPractice()
     {
         Scene scene = EditorSceneManager.OpenScene(PracticeScenePath);
+        LoadAssets();
         RectTransform canvas = PrepareScene(scene);
         var hud = canvas.gameObject.AddComponent<PracticeHud>();
 
